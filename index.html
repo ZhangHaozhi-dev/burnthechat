@@ -211,9 +211,9 @@ try{
       b.render.material=mats[i%mats.length];
       var bx=side*(3.4+Math.random()*4.6);
       var by=-3.6+Math.random()*7.6;
-      var bz=-3.5+Math.random()*3.5;
+      var bz=-5+Math.random()*3;
       b.setPosition(bx,by,bz);
-      var s=0.45+Math.random()*0.95;
+      var s=0.3+Math.random()*0.6;
       b.setLocalScale(s*1.7,s,s*0.55);
       b.setEulerAngles(Math.random()*40-20,Math.random()*70-35,Math.random()*30-15);
       app.root.addChild(b);
@@ -465,7 +465,7 @@ function tick(){
   S.timeLeft-=0.1;
   S.elapsed+=0.1;
   if(!inferno())S.heat=Math.max(0,S.heat-1.15);
-  var interval=Math.max(520,1180-S.elapsed*11);
+  var interval=Math.max(680,1450-S.elapsed*12);
   if(Date.now()-S.lastSpawn>=interval){S.lastSpawn=Date.now();spawn();}
   if(S.timeLeft<=0){S.timeLeft=0;hud();endGame(true);return;}
   hud();
