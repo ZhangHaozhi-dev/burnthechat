@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BurnTheChat — burn the group chat before it burns you</title>
+<meta name="description" content="A 60-second PlayCanvas arcade game: tap runaway group-chat spam to burn it, spare the pinned important messages, and do not let the inbox overflow.">
+<script src="https://cdn.jsdelivr.net/npm/playcanvas@1.73.0/build/playcanvas.min.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0610;color:#fff7ed;
+    font-family:ui-rounded,"Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+  .vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 40%,rgba(0,0,0,.55) 100%)}
+  #app{position:relative;z-index:2;height:100dvh;display:flex;flex-direction:column;align-items:center;padding:14px 16px 18px}
+  header{width:min(1060px,100%);display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .logo{font-size:clamp(22px,3.4vw,34px);font-weight:900;letter-spacing:-.5px;text-shadow:0 2px 18px rgba(255,90,0,.65)}
+  .logo b{background:linear-gradient(92deg,#ffd23f,#ff7a18 55%,#ff2e63);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .logo span{font-size:.52em;font-weight:700;color:#fbcfe8;letter-spacing:.14em;text-transform:uppercase;margin-left:8px}
+  #mute{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit;font-weight:700}
+  #mute:hover{background:rgba(255,255,255,.16)}
+  #hud{width:min(1060px,100%);display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 4px}
+  .stat{background:rgba(20,10,28,.62);border:1px solid rgba(255,170,90,.28);border-radius:16px;padding:8px 14px;backdrop-filter:blur(8px)}
+  .stat small{display:block;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#fdba74;font-weight:800}
+  .stat strong{font-size:clamp(20px,3vw,30px);line-height:1.15;font-variant-numeric:tabular-nums}
+  .stat.danger strong{color:#fb7185;animation:pulse .5s infinite alternate}
+  @keyframes pulse{from{opacity:.55}to{opacity:1}}
+  #heatwrap{width:min(1060px,100%);height:12px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);overflow:hidden;margin:8px 0 2px}
+  #heat{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#f97316,#ef4444,#ec4899);transition:width .18s ease}
+  #heatlabel{width:min(1060px,100%);display:flex;justify-content:space-between;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#fed7aa;margin:3px 2px 0}
+  #inferno{color:#fda4af;opacity:0;transition:opacity .2s}
+  #inferno.on{opacity:1;animation:pulse .35s infinite alternate}
+  main{flex:1;width:min(1060px,100%);display:flex;align-items:stretch;justify-content:center;gap:22px;min-height:0;padding-top:10px}
+  aside{width:300px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+  aside h1{font-size:clamp(30px,4vw,46px);line-height:1.04;margin:0;letter-spacing:-1px}
+  aside h1 em{font-style:normal;background:linear-gradient(92deg,#ffd23f,#ff5e1a,#ff2e63);-webkit-background-clip:text;background-clip:text;color:transparent}
+  aside p{margin:0;color:#e7e5e4;line-height:1.55;font-size:15.5px}
+  .rules{display:grid;gap:8px;font-size:14px}
+  .rules div{background:rgba(20,10,28,.58);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;backdrop-filter:blur(8px)}
+  .rules b{color:#fdba74}
+  #phone{position:relative;width:min(430px,94vw);background:linear-gradient(180deg,rgba(38,20,48,.92),rgba(18,9,26,.94));
+    border:1px solid rgba(255,180,110,.35);border-radius:34px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 60px rgba(255,90,0,.18) inset;
+    display:flex;flex-direction:column;overflow:hidden;min-height:0}
+  #phone.shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}55%{transform:translateX(8px)}80%{transform:translateX(-4px)}}
+  #chathead{padding:14px 18px 10px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:11px}
+  .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,#f97316,#db2777);box-shadow:0 6px 18px rgba(249,115,22,.5)}
+  #chathead h2{margin:0;font-size:17px}
+  #chathead small{color:#fda4af;font-weight:700}
+  #feed{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding:14px 14px 10px;overflow:hidden}
+  .msg{position:relative;text-align:left;border:0;cursor:pointer;font:inherit;color:#1c1917;border-radius:18px 18px 18px 5px;
+    padding:9px 13px 10px;max-width:92%;box-shadow:0 8px 22px rgba(0,0,0,.35);animation:pop .22s ease;transition:transform .08s}
+  .msg:hover{transform:scale(1.025) rotate(-.4deg)}
+  .msg:active{transform:scale(.96)}
+  @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.92)}to{opacity:1;transform:none}}
+  .msg .who{display:block;font-size:11.5px;font-weight:900;letter-spacing:.04em;margin-bottom:1px}
+  .msg .txt{font-size:15.5px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+  .msg .tag{float:right;font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;margin-left:8px}
+  .spam{background:linear-gradient(135deg,#fff7ed,#ffedd5)} .spam .who{color:#c2410c} .spam .tag{background:#ffedd5;color:#c2410c}
+  .meme{background:linear-gradient(135deg,#f5f3ff,#ede9fe)} .meme .who{color:#6d28d9} .meme .tag{background:#ede9fe;color:#6d28d9}
+  .meme.cracked{outline:3px dashed #a78bfa;transform:rotate(-1.2deg)}
+  .golden{background:linear-gradient(135deg,#fef9c3,#fde68a)} .golden .who{color:#a16207} .golden .tag{background:#fef08a;color:#854d0e}
+  .important{background:linear-gradient(135deg,#dcfce7,#bbf7d0)} .important .who{color:#15803d} .important .tag{background:#166534;color:#dcfce7}
+  .msg.burning{animation:burn .3s forwards;pointer-events:none}
+  @keyframes burn{0%{filter:brightness(1.6) saturate(2)}45%{transform:translateY(-8px) rotate(2deg) scale(1.04);filter:sepia(1) hue-rotate(-25deg) brightness(1.3)}100%{opacity:0;transform:translateY(-46px) rotate(-4deg) scale(.7);filter:brightness(.2) blur(3px)}}
+  .msg.archived{animation:archive .45s forwards;pointer-events:none}
+  @keyframes archive{to{opacity:0;transform:translateX(70px) scale(.9)}}
+  .floatpts{position:absolute;z-index:5;font-weight:900;font-size:20px;color:#ffd23f;text-shadow:0 2px 10px rgba(0,0,0,.7);pointer-events:none;animation:rise .8s forwards}
+  @keyframes rise{to{opacity:0;transform:translateY(-56px) scale(1.25)}}
+  #composer{padding:10px 14px 16px;display:flex;gap:9px;align-items:center}
+  #composer .box{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#d6d3d1;border-radius:999px;padding:11px 16px;font-size:14px}
+  #burnall{border:0;cursor:pointer;font:inherit;font-weight:900;color:#431407;background:linear-gradient(135deg,#ffd23f,#ff7a18);border-radius:999px;padding:11px 16px;box-shadow:0 8px 24px rgba(255,122,24,.45)}
+  #burnall:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+  .overlay{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    padding:28px;background:radial-gradient(ellipse at 50% 30%,rgba(124,45,18,.88),rgba(12,5,18,.95) 75%)}
+  .overlay[hidden]{display:none}
+  .overlay .flame{font-size:64px;filter:drop-shadow(0 10px 30px rgba(255,100,0,.8));animation:flick 1s infinite alternate}
+  @keyframes flick{from{transform:scale(1) rotate(-2deg)}to{transform:scale(1.1) rotate(2deg)}}
+  .overlay h2{margin:8px 0 6px;font-size:34px;letter-spacing:-.5px}
+  .overlay p{margin:0 0 16px;color:#ffedd5;line-height:1.55;max-width:320px}
+  .overlay .big{font-size:52px;font-weight:900;color:#ffd23f;line-height:1}
+  .cta{border:0;cursor:pointer;font:inherit;font-size:19px;font-weight:900;color:#431407;padding:15px 34px;border-radius:999px;
+    background:linear-gradient(135deg,#ffd23f,#ff7a18 60%,#ff2e63);color:#fff;box-shadow:0 14px 36px rgba(255,90,0,.55);transition:transform .12s}
+  .cta:hover{transform:scale(1.05)}
+  footer{padding-top:10px;font-size:12.5px;color:#cbd5e1;text-align:center}
+  footer a{color:#fdba74}
+  @media (max-width:860px){aside{display:none} #app{padding:10px 10px 12px} .stat{padding:6px 10px} footer{display:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="vignette"></div>
+<div id="app">
+  <header>
+    <div class="logo">🔥 <b>BurnTheChat</b><span>PlayCanvas arcade</span></div>
+    <button id="mute" type="button" aria-pressed="false">🔊 Sound on</button>
+  </header>
+
+  <section id="hud" aria-label="Score board">
+    <div class="stat"><small>Score</small><strong id="score">0</strong></div>
+    <div class="stat" id="timestat"><small>Time</small><strong id="time">60</strong></div>
+    <div class="stat"><small>Combo</small><strong id="combo">×1</strong></div>
+    <div class="stat" id="inboxstat"><small>Inbox</small><strong id="inbox">0 / 9</strong></div>
+  </section>
+  <div id="heatwrap"><div id="heat"></div></div>
+  <div id="heatlabel"><span>Heat meter</span><span id="inferno">🔥 Inferno — double points!</span><span>Full = inferno</span></div>
+
+  <main>
+    <aside>
+      <h1>The group chat is <em>out of control.</em></h1>
+      <p>999+ unread. Someone sent a 4-minute voice note. Grandma forwarded the same blessing image eleven times. You have 60 seconds and one match.</p>
+      <div class="rules">
+        <div>🔥 <b>Tap a message</b> to burn it. Chain burns to raise your combo.</div>
+        <div>📌 <b>Never burn green pinned messages</b> — let them archive themselves for +30.</div>
+        <div>🟣 <b>Purple memes</b> need two taps. ⭐ <b>Golden messages</b> add +3 seconds.</div>
+        <div>📥 If the inbox hits <b>9 messages</b>, it overflows and the chat wins.</div>
+      </div>
+    </aside>
+
+    <section id="phone" aria-label="BurnTheChat game">
+      <div id="chathead">
+        <div class="avatar">🔥</div>
+        <div><h2>Family Group (247 people)</h2><small id="presence">everyone is typing…</small></div>
+      </div>
+      <div id="feed" aria-live="polite"></div>
+      <div id="composer">
+        <div class="box">Type a message… (please don't)</div>
+        <button id="burnall" type="button" disabled title="Burn the oldest burnable message">🔥 Burn oldest</button>
+      </div>
+
+      <div class="overlay" id="startscreen">
+        <div class="flame">🔥</div>
+        <h2>BurnTheChat</h2>
+        <p>Tap messages to burn the spam. Spare the green pinned ones. Fill the heat meter for double points. Don't let the inbox reach 9.</p>
+        <button class="cta" id="start" type="button">Strike the match</button>
+        <p style="margin-top:14px;font-size:13px">Best score: <b id="best">0</b> · 60 seconds · mouse or touch</p>
+      </div>
+
+      <div class="overlay" id="endscreen" hidden>
+        <div class="flame" id="endflame">🏆</div>
+        <h2 id="endtitle">Inbox zero!</h2>
+        <div class="big" id="finalscore">0</div>
+        <p id="endstats"></p>
+        <button class="cta" id="again" type="button">Burn it again</button>
+      </div>
+    </section>
+  </main>
+  <footer>Built with the <a href="https://playcanvas.com" target="_blank" rel="noopener">PlayCanvas</a> engine for Code Olympics Winter Championship 2026 · Freestyle · by Ethan Zhang</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* ---------------- PlayCanvas 3D backdrop ---------------- */
+var bursts=[];
+window.burnBurst=function(power){};
+try{
+  if(window.pc){
+    var canvas=document.getElementById('gl');
+    var app=new pc.Application(canvas,{mouse:new pc.Mouse(canvas),touch:new pc.TouchDevice(canvas)});
+    app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+    app.setCanvasResolution(pc.RESOLUTION_AUTO);
+    app.start();
+    app.scene.ambientLight=new pc.Color(0.22,0.12,0.28);
+
+    var camera=new pc.Entity('camera');
+    camera.addComponent('camera',{clearColor:new pc.Color(0.043,0.023,0.063),fov:55});
+    camera.setPosition(0,1.4,10.5);
+    app.root.addChild(camera);
+
+    var fire=new pc.Entity('firelight');
+    fire.addComponent('light',{type:'point',color:new pc.Color(1,0.45,0.12),intensity:2.4,range:26});
+    fire.setPosition(0,-2.6,3.5);
+    app.root.addChild(fire);
+
+    var rim=new pc.Entity('rim');
+    rim.addComponent('light',{type:'directional',color:new pc.Color(0.55,0.4,1),intensity:0.7});
+    rim.setEulerAngles(45,30,0);
+    app.root.addChild(rim);
+
+    function mat(r,g,b,er,eg,eb){
+      var m=new pc.StandardMaterial();
+      m.diffuse=new pc.Color(r,g,b);
+      m.emissive=new pc.Color(er,eg,eb);
+      m.emissiveIntensity=1;
+      m.update();
+      return m;
+    }
+    var mats=[
+      mat(0.16,0.08,0.22,0.35,0.08,0.5),
+      mat(0.2,0.09,0.05,0.85,0.28,0.03),
+      mat(0.18,0.05,0.12,0.75,0.08,0.3),
+      mat(0.2,0.14,0.04,0.9,0.6,0.05),
+      mat(0.05,0.16,0.1,0.05,0.55,0.22)
+    ];
+    var emberMat=mat(0.25,0.08,0.02,1,0.42,0.05);
+    var goldMat=mat(0.25,0.18,0.03,1,0.78,0.12);
+
+    var ground=new pc.Entity('ground');
+    ground.addComponent('render',{type:'plane'});
+    ground.render.material=mat(0.05,0.03,0.09,0.1,0.03,0.16);
+    ground.setPosition(0,-4.4,0);
+    ground.setLocalScale(40,1,24);
+    app.root.addChild(ground);
+
+    var blocks=[];
+    for(var i=0;i<26;i++){
+      var side=i%2===0?-1:1;
+      var b=new pc.Entity('chatblock'+i);
+      b.addComponent('render',{type:i%5===4?'sphere':'box'});
+      b.render.material=mats[i%mats.length];
+      var bx=side*(3.4+Math.random()*4.6);
+      var by=-3.6+Math.random()*7.6;
+      var bz=-3.5+Math.random()*3.5;
+      b.setPosition(bx,by,bz);
+      var s=0.45+Math.random()*0.95;
+      b.setLocalScale(s*1.7,s,s*0.55);
+      b.setEulerAngles(Math.random()*40-20,Math.random()*70-35,Math.random()*30-15);
+      app.root.addChild(b);
+      blocks.push({e:b,y:by,phase:Math.random()*6.28,speed:0.35+Math.random()*0.7,spin:(Math.random()-0.5)*36});
+    }
+
+    var embers=[];
+    for(var j=0;j<130;j++){
+      var e=new pc.Entity('ember'+j);
+      e.addComponent('render',{type:'sphere'});
+      e.render.material=j%6===0?goldMat:emberMat;
+      var es=0.035+Math.random()*0.075;
+      e.setLocalScale(es,es,es);
+      e.setPosition((Math.random()-0.5)*17,-4.6+Math.random()*9.5,-2.5+Math.random()*4);
+      app.root.addChild(e);
+      embers.push({e:e,speed:0.55+Math.random()*1.5,sway:Math.random()*6.28});
+    }
+
+    window.burnBurst=function(power){
+      var n=Math.min(34,14+Math.round(power*4));
+      var side=Math.random()<0.5?-1:1;
+      for(var k=0;k<n;k++){
+        var p=new pc.Entity('burst');
+        p.addComponent('render',{type:'box'});
+        p.render.material=k%4===0?goldMat:emberMat;
+        var ps=0.07+Math.random()*0.16;
+        p.setLocalScale(ps,ps,ps);
+        p.setPosition(side*(2.6+Math.random()*1.4),-1+Math.random()*2.6,1.2);
+        app.root.addChild(p);
+        bursts.push({e:p,life:0.85+Math.random()*0.5,
+          vx:(Math.random()-0.5)*5.5,vy:2+Math.random()*4.2,vz:(Math.random()-0.5)*2,
+          spin:(Math.random()-0.5)*540});
+      }
+      fire.light.intensity=4.6;
+    };
+
+    var t=0;
+    app.on('update',function(dt){
+      t+=dt;
+      camera.setPosition(Math.sin(t*0.24)*0.55,1.4+Math.sin(t*0.37)*0.28,10.5);
+      camera.lookAt(0,0.2,0);
+      fire.light.intensity+= ((2.2+Math.sin(t*11)*0.45+Math.sin(t*23)*0.3)-fire.light.intensity)*Math.min(1,dt*5);
+      blocks.forEach(function(o){
+        var p=o.e.getPosition();
+        o.e.setPosition(p.x,o.y+Math.sin(t*o.speed+o.phase)*0.42,p.z);
+        o.e.rotate(0,o.spin*dt,o.spin*0.4*dt);
+      });
+      embers.forEach(function(o){
+        var p=o.e.getPosition();
+        var y=p.y+o.speed*dt;
+        if(y>5.2)y=-4.7;
+        o.e.setPosition(p.x+Math.sin(t*2+o.sway)*dt*0.35,y,p.z);
+      });
+      for(var i=bursts.length-1;i>=0;i--){
+        var o=bursts[i];
+        o.life-=dt;
+        if(o.life<=0){o.e.destroy();bursts.splice(i,1);continue;}
+        o.vy-=6.5*dt;
+        var p=o.e.getPosition();
+        o.e.setPosition(p.x+o.vx*dt,p.y+o.vy*dt,p.z+o.vz*dt);
+        o.e.rotate(o.spin*dt,o.spin*0.7*dt,0);
+        var sc=Math.max(0.01,o.life*0.18);
+        o.e.setLocalScale(sc,sc,sc);
+      }
+    });
+    window.addEventListener('resize',function(){app.resizeCanvas();});
+  }
+}catch(err){ /* The DOM game still runs if WebGL is unavailable. */ }
+
+/* ---------------- Game ---------------- */
+var $=function(id){return document.getElementById(id);};
+var feed=$('feed'),phone=$('phone');
+var CAPACITY=9;
+var senders=['Auntie Mei','Cousin Leo','Uncle Bo','Mum','Dad','Sister Ana','Grandpa','Neighbour Wu','Coach Dan','Little Rui','Auntie Fen','Brother Kai'];
+var spam=[
+  'Good morning!! 🌞🌻🌞 (sent at 4:12 am)',
+  'Forward this to 10 friends or bad luck for 7 years!!',
+  '🎤 Voice message · 4:37',
+  'Who changed the group name AGAIN?',
+  '🥟🥟🥟🥟🥟🥟🥟🥟🥟🥟',
+  'Is this still the dumpling group?',
+  'URGENT: the wifi password is still the same',
+  '📸 47 photos from the same sunset',
+  '👍',
+  'Can someone lend me a charger? For the third time?',
+  'Happy Tuesday everyone!!! 🎉🎉🎉',
+  'My cat did a thing. Video attached (212 MB)',
+  'Reminder: reminder about the reminder',
+  'Who is awake? Asking for no reason',
+  '🧧🧧🧧 red packet rain in 3… 2… (never comes)',
+  'Please stop sending stickers. [sticker]',
+  '早安！平安喜乐，万事如意 🌸',
+  'The meeting moved. To when? Nobody knows.',
+  '🔁 Forwarded many times',
+  'Does anyone remember why this group exists?'
+];
+var memes=[
+  '🖼️ The same meme, but slightly more JPEG',
+  'GIF: cat judging you (looping forever)',
+  '🖼️ Screenshot of a screenshot of a meme',
+  'This meme is from 2016 and it shows',
+  '🖼️ Meme so dank it needs two taps'
+];
+var golden=[
+  '⭐ Someone actually answered the question!',
+  '⭐ A short, useful message. A miracle.',
+  '⭐ Grandma typed with punctuation. Historic.'
+];
+var important=[
+  '📌 PINNED: Dinner Sunday 6pm, bring nothing',
+  '📌 PINNED: Grandpa\'s hospital visit, Thu 10am',
+  '📌 PINNED: New address — save it this time',
+  '📌 PINNED: Flight lands 21:40, gate B7'
+];
+var presenceLines=['everyone is typing…','247 people online','Auntie Mei is typing…','someone is recording a voice note…','999+ unread and climbing','the stickers have begun'];
+
+var S=null;
+var muted=false,audioCtx=null;
+function beep(freq,dur,type,vol){
+  if(muted)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type||'triangle';o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||0.12,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+    o.connect(g);g.connect(audioCtx.destination);
+    o.start();o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function crackle(){
+  if(muted)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    var len=audioCtx.sampleRate*0.18;
+    var buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+    var d=buf.getChannelData(0);
+    for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+    var src=audioCtx.createBufferSource();src.buffer=buf;
+    var f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=900;
+    var g=audioCtx.createGain();g.gain.value=0.22;
+    src.connect(f);f.connect(g);g.connect(audioCtx.destination);src.start();
+  }catch(e){}
+}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+function multiplier(){return 1+Math.floor(S.combo/5);}
+function inferno(){return S&&Date.now()<S.infernoUntil;}
+
+function hud(){
+  $('score').textContent=S.score;
+  $('time').textContent=Math.max(0,Math.ceil(S.timeLeft));
+  $('combo').textContent='×'+multiplier()+(S.combo>1?' ('+S.combo+')':'');
+  var n=feed.children.length;
+  $('inbox').textContent=n+' / '+CAPACITY;
+  $('inboxstat').classList.toggle('danger',n>=CAPACITY-2);
+  $('timestat').classList.toggle('danger',S.timeLeft<=10);
+  $('heat').style.width=Math.min(100,S.heat)+'%';
+  $('inferno').classList.toggle('on',inferno());
+  $('burnall').disabled=!S.playing||!feed.querySelector('.msg:not(.important):not(.burning)');
+}
+function floatPts(el,text,color){
+  var r=el.getBoundingClientRect(),pr=phone.getBoundingClientRect();
+  var s=document.createElement('div');
+  s.className='floatpts';s.textContent=text;
+  if(color)s.style.color=color;
+  s.style.left=(r.left-pr.left+r.width*0.55)+'px';
+  s.style.top=(r.top-pr.top-6)+'px';
+  phone.appendChild(s);
+  setTimeout(function(){s.remove();},820);
+}
+function spawn(){
+  if(!S.playing)return;
+  var roll=Math.random(),type,text,tag,hp=1;
+  if(roll<0.13){type='important';text=pick(important);tag='📌 KEEP';}
+  else if(roll<0.21){type='golden';text=pick(golden);tag='⭐ +3s';}
+  else if(roll<0.38){type='meme';text=pick(memes);tag='🟣 ×2 taps';hp=2;}
+  else{type='spam';text=pick(spam);tag='🔥 burn';}
+  var el=document.createElement('button');
+  el.type='button';
+  el.className='msg '+type;
+  el.dataset.type=type;el.dataset.hp=hp;
+  el.setAttribute('aria-label',(type==='important'?'Pinned important message, do not burn: ':'Burn message: ')+text);
+  el.innerHTML='<span class="tag"></span><span class="who"></span><span class="txt"></span>';
+  el.querySelector('.tag').textContent=tag;
+  el.querySelector('.who').textContent=type==='important'?'📌 Pinned by Mum':pick(senders);
+  el.querySelector('.txt').textContent=text;
+  el.addEventListener('click',function(){burn(el);});
+  feed.appendChild(el);
+  if(Math.random()<0.3)$('presence').textContent=pick(presenceLines);
+  if(type==='important'){
+    setTimeout(function(){
+      if(!S.playing||!el.isConnected||el.classList.contains('burning'))return;
+      el.classList.add('archived');
+      S.score+=30;S.saved++;
+      floatPts(el,'+30 saved 📌','#86efac');
+      beep(880,0.16,'sine',0.1);
+      setTimeout(function(){el.remove();hud();},460);
+      hud();
+    },4200);
+  }
+  hud();
+  if(feed.children.length>=CAPACITY)endGame(false);
+}
+function burn(el){
+  if(!S.playing||el.classList.contains('burning')||el.classList.contains('archived'))return;
+  var type=el.dataset.type;
+  if(type==='important'){
+    el.classList.add('burning');
+    S.score=Math.max(0,S.score-50);S.combo=0;S.timeLeft=Math.max(0,S.timeLeft-3);S.heat=Math.max(0,S.heat-30);
+    phone.classList.remove('shake');void phone.offsetWidth;phone.classList.add('shake');
+    floatPts(el,'−50 · −3s 😱','#fda4af');
+    beep(140,0.35,'sawtooth',0.14);
+    window.burnBurst(1);
+    setTimeout(function(){el.remove();hud();},310);
+    hud();return;
+  }
+  var hp=parseInt(el.dataset.hp,10)-1;
+  el.dataset.hp=hp;
+  if(hp>0){
+    el.classList.add('cracked');
+    el.querySelector('.tag').textContent='🔥 one more!';
+    S.score+=5*multiplier();
+    floatPts(el,'crack!','#c4b5fd');
+    beep(320,0.1,'square',0.07);crackle();
+    window.burnBurst(1.5);
+    hud();return;
+  }
+  el.classList.add('burning');
+  S.combo++;S.bestCombo=Math.max(S.bestCombo,S.combo);S.burned++;
+  var base=type==='golden'?40:type==='meme'?25:10;
+  var pts=base*multiplier()*(inferno()?2:1);
+  S.score+=pts;
+  if(type==='golden'){S.timeLeft+=3;floatPts(el,'+'+pts+' · +3s ⭐','#fde047');beep(1180,0.22,'sine',0.13);}
+  else floatPts(el,'+'+pts);
+  S.heat=Math.min(100,S.heat+(type==='meme'?14:9));
+  if(S.heat>=100&&!inferno()){
+    S.infernoUntil=Date.now()+5000;S.heat=55;
+    floatPts(el,'🔥 INFERNO!','#fda4af');
+    beep(660,0.3,'triangle',0.15);
+  }
+  crackle();
+  beep(520+Math.min(500,S.combo*28),0.12,'triangle',0.09);
+  window.burnBurst(2+multiplier());
+  setTimeout(function(){el.remove();hud();},310);
+  hud();
+}
+function tick(){
+  if(!S.playing)return;
+  S.timeLeft-=0.1;
+  S.elapsed+=0.1;
+  if(!inferno())S.heat=Math.max(0,S.heat-1.15);
+  var interval=Math.max(520,1180-S.elapsed*11);
+  if(Date.now()-S.lastSpawn>=interval){S.lastSpawn=Date.now();spawn();}
+  if(S.timeLeft<=0){S.timeLeft=0;hud();endGame(true);return;}
+  hud();
+}
+function startGame(){
+  feed.innerHTML='';
+  S={playing:true,score:0,combo:0,bestCombo:0,burned:0,saved:0,heat:0,
+     timeLeft:60,elapsed:0,lastSpawn:0,infernoUntil:0,timer:null};
+  $('startscreen').hidden=true;
+  $('endscreen').hidden=true;
+  $('presence').textContent='everyone is typing…';
+  spawn();spawn();spawn();
+  S.lastSpawn=Date.now();
+  clearInterval(S.timer);
+  S.timer=setInterval(tick,100);
+  beep(740,0.15,'triangle',0.12);
+  window.burnBurst(3);
+  hud();
+}
+function endGame(survived){
+  if(!S.playing)return;
+  S.playing=false;
+  clearInterval(S.timer);
+  var best=parseInt(localStorage.getItem('burnthechat-best')||'0',10);
+  var isBest=S.score>best;
+  if(isBest)localStorage.setItem('burnthechat-best',String(S.score));
+  $('best').textContent=Math.max(best,S.score);
+  $('endflame').textContent=survived?'🏆':'📥💥';
+  $('endtitle').textContent=survived?'You survived the chat!':'Inbox overflow!';
+  $('finalscore').textContent=S.score;
+  $('endstats').textContent=(isBest?'🎉 New best score! ':'')+
+    'Burned '+S.burned+' messages · best combo '+S.bestCombo+
+    ' · saved '+S.saved+' pinned messages.'+
+    (survived?' The family group fears you now.':' The stickers won this round.');
+  $('endscreen').hidden=false;
+  beep(survived?980:180,0.45,'triangle',0.14);
+  if(survived)window.burnBurst(6);
+  hud();
+}
+S={playing:false,score:0,combo:0,bestCombo:0,burned:0,saved:0,heat:0,timeLeft:60,elapsed:0,lastSpawn:0,infernoUntil:0};
+$('best').textContent=localStorage.getItem('burnthechat-best')||'0';
+$('start').addEventListener('click',startGame);
+$('again').addEventListener('click',startGame);
+$('burnall').addEventListener('click',function(){
+  var el=feed.querySelector('.msg:not(.important):not(.burning):not(.archived)');
+  if(el)burn(el);
+});
+document.addEventListener('keydown',function(ev){
+  if(ev.code==='Space'){
+    ev.preventDefault();
+    if(!S.playing)startGame();
+    else $('burnall').click();
+  }
+});
+$('mute').addEventListener('click',function(){
+  muted=!muted;
+  this.textContent=muted?'🔇 Sound off':'🔊 Sound on';
+  this.setAttribute('aria-pressed',String(muted));
+});
+hud();
+})();
+</script>
+</body>
+</html>
