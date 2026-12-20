@@ -45,3 +45,8 @@ python3 -m http.server 8000
 ## Credits
 
 Made by **Ethan Zhang** (solo) during Code Olympics Winter Championship 2026, 18–21 December 2026. PlayCanvas is an open-source engine by PlayCanvas / Snap Inc.; loaded from the jsDelivr CDN.
+
+
+## AI tools
+
+In the spirit of the brief's disclosure rule: this project was built during the event window with the help of an AI coding assistant (Muse), used for game design, writing the HTML/CSS/JavaScript and PlayCanvas scene code, and drafting this README. The concept, direction and final submission are Ethan Zhang's. No pre-existing code was reused; everything in this repository was created after kickoff (December 18, 18:00 UTC), on December 20, 2026.
